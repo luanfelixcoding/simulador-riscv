@@ -6,7 +6,7 @@ import (
 	"image/color"
 	"io"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -22,7 +22,6 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -63,24 +62,33 @@ func (t accentTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Col
 	return t.Theme.Color(n, v)
 }
 
+const limitePadraoPassos = 100
+
 type UI struct {
-	Window                                                fyne.Window
-	Engine                                                *visual.Engine
-	Board                                                 *Board
-	Scroll                                                *container.Scroll
-	Content                                               fyne.CanvasObject
-	play, pause, one, phase, reset                        *widget.Button
-	examples                                              *widget.Select
-	status, counter, instruction, transfer, transferValue *widget.Label
-	transferKind                                          *widget.Label
-	speedValue                                            *widget.Label
-	playing, pending, closed                              atomic.Bool
-	done                                                  chan struct{}
-	lastStamp                                             uint64
-	lastArrivals                                          int
-	lastTransfer, seenFault                               string
-	selecting                                             bool
-	lastTick                                              time.Time
+	Window                                 fyne.Window
+	Engine                                 *visual.Engine
+	Board                                  *Board
+	Scroll                                 *container.Scroll
+	Content                                fyne.CanvasObject
+	play, one, phase, reset                *widget.Button
+	examples                               *widget.Select
+	programasLocais                        map[string]visual.Config
+	status, counter, instruction, pc       *widget.Label
+	transferKind, transferFrom, transferTo *widget.Label
+	transferDetail, transferValue          *widget.Label
+	transferMarker                         *canvas.Circle
+	transferArrow                          *widget.Icon
+	transferPath                           *fyne.Container
+	bordaCabecalho                         *canvas.Rectangle
+	corMarcador                            color.NRGBA
+	playing, pending, closed               atomic.Bool
+	done                                   chan struct{}
+	lastStamp                              uint64
+	lastArrivals                           int
+	lastTransfer, seenFault                string
+	selecting                              bool
+	programLabel                           string
+	lastTick                               time.Time
 }
 
 func Executar() {
@@ -135,7 +143,7 @@ func configuracaoExemplo(name string, limit int) (visual.Config, error) {
 }
 
 func NovaInterface(w fyne.Window) (*UI, error) {
-	cfg, err := configuracaoExemplo("instrucoes-iniciais.hex", 100)
+	cfg, err := configuracaoExemplo("instrucoes-iniciais.hex", limitePadraoPassos)
 	if err != nil {
 		return nil, err
 	}
@@ -151,103 +159,13 @@ func NovaInterface(w fyne.Window) (*UI, error) {
 		u.Scroll.Offset.Y = fyne.Max(0, fyne.Min(u.Board.Size().Height-u.Scroll.Size().Height, u.Scroll.Offset.Y-d.DY))
 		u.Scroll.Refresh()
 	}
-	title := canvas.NewText("Simulador RISC-V", corHexadecimal("#172c48"))
-	title.TextSize = 21
-	title.TextStyle.Bold = true
-	entries, _ := programs.Files.ReadDir(".")
-	var names []string
-	for _, f := range entries {
-		if !f.IsDir() && strings.HasSuffix(f.Name(), ".hex") && f.Name() != "tratador-temporizador.hex" {
-			names = append(names, f.Name())
-		}
-	}
-	sort.Strings(names)
-	names = append(names, "Temporizador · mínimo da lista")
-	u.examples = widget.NewSelect(names, nil)
-	u.examples.PlaceHolder = "Escolha um exemplo"
-	examplePanel := container.NewThemeOverride(container.NewBorder(nil, nil, widget.NewLabel("Exemplo"), nil, u.examples), accentTheme{theme.LightTheme(), corHexadecimal("#173d78"), corHexadecimal("#173d78"), corHexadecimal("#e8efff")})
-	examplePanel = container.NewThemeOverride(container.NewPadded(container.NewStack(canvas.NewRectangle(corHexadecimal("#e8efff")), examplePanel)), desktopTheme{theme.LightTheme()})
-	header := container.NewBorder(nil, nil, container.NewVBox(title), container.NewHBox(widget.NewButton("Abrir .hex", u.abrirPrograma), widget.NewButton("Configurações", u.abrirConfiguracoes)), examplePanel)
-	u.play = widget.NewButton("Executar", func() { u.Engine.Iniciar(false); u.lastTick = time.Now(); u.Atualizar() })
-	u.play.Importance = widget.HighImportance
-	u.pause = widget.NewButton("Pausar", func() { u.Engine.Pausar(); u.Atualizar() })
-	u.one = widget.NewButton("Passo", func() { u.Engine.Iniciar(true); u.lastTick = time.Now(); u.Atualizar() })
-	u.phase = widget.NewButton("Avançar etapa", func() { u.Engine.AvancarEtapa(); u.Atualizar() })
-	u.reset = widget.NewButton("Reiniciar", func() {
-		if err := u.Engine.Reiniciar(); err != nil {
-			dialog.ShowError(err, w)
-		}
-		u.seenFault = ""
-		u.lastStamp = ^uint64(0)
-		u.Atualizar()
-	})
-	animated := widget.NewCheck("Animar dados", func(v bool) { u.Engine.DefinirAnimacao(v); u.Atualizar() })
-	animated.Checked = true
-	runRow := container.NewHBox(u.play, u.pause, u.one, u.phase, u.reset, animated, layout.NewSpacer(), widget.NewButton("Memória", u.abrirMemoria), widget.NewButton("Saídas e histórico", u.abrirSaidas))
-	speed := widget.NewSlider(.25, 4)
-	speed.Step = .25
-	speed.Value = 1
-	u.speedValue = widget.NewLabel("1×")
-	u.speedValue.TextStyle.Bold = true
-	speed.OnChanged = func(v float64) { u.Engine.Speed = v; u.speedValue.SetText(fmt.Sprintf("%g×", v)) }
-	speedBox := container.NewGridWrap(fyne.NewSize(150, 36), speed)
-	speedPanel := container.NewThemeOverride(container.NewHBox(widget.NewLabel("Velocidade"), speedBox, u.speedValue), accentTheme{theme.LightTheme(), corHexadecimal("#a14d00"), corHexadecimal("#683504"), corHexadecimal("#ffdfa3")})
-	amber := canvas.NewRectangle(corHexadecimal("#fff0cb"))
-	amber.StrokeColor = corHexadecimal("#b76a12")
-	amber.StrokeWidth = 2
-	amber.CornerRadius = 8
-	speedControl := container.NewStack(amber, container.NewPadded(speedPanel))
-	u.counter = widget.NewLabel("")
-	u.counter.TextStyle.Monospace = true
-	decimal := widget.NewCheck("Valores em decimal com sinal", func(v bool) { u.Board.Decimal = v; u.Board.Refresh() })
-	zoom := container.NewHBox(widget.NewButton("−", func() { u.Board.DefinirZoom(u.Board.Zoom - .25); u.Scroll.Refresh() }), widget.NewButton("+", func() { u.Board.DefinirZoom(u.Board.Zoom + .25); u.Scroll.Refresh() }), widget.NewButton("Ajustar à janela", func() {
-		size := u.Scroll.Size()
-		u.Board.DefinirZoom(fyne.Min(size.Width/boardMinWidth, size.Height/boardMinHeight))
-		u.Scroll.Offset = fyne.Position{}
-		u.Scroll.Refresh()
-	}))
-	options := container.NewHBox(speedControl, container.NewGridWrap(fyne.NewSize(220, 36), u.counter), decimal, layout.NewSpacer(), zoom)
-	u.status = widget.NewLabel("")
-	u.status.TextStyle.Bold = true
-	u.status.Truncation = fyne.TextTruncateEllipsis
-	u.instruction = widget.NewLabel("")
-	u.instruction.TextStyle.Monospace = true
-	u.instruction.Truncation = fyne.TextTruncateEllipsis
-	stateRow := container.NewBorder(nil, nil, container.NewGridWrap(fyne.NewSize(280, 36), u.status), nil, u.instruction)
-	u.transferKind = widget.NewLabel("TRANSFERÊNCIA")
-	u.transferKind.TextStyle.Bold = true
-	u.transferKind.Truncation = fyne.TextTruncateEllipsis
-	u.transfer = widget.NewLabel("Origem → destino")
-	u.transfer.Truncation = fyne.TextTruncateEllipsis
-	u.transferValue = widget.NewLabel("—")
-	u.transferValue.TextStyle = fyne.TextStyle{Monospace: true, Bold: true}
-	whiteTheme := accentTheme{desktopTheme{theme.LightTheme()}, corHexadecimal("#ffca58"), color.White, corHexadecimal("#173356")}
-	kindColumn := container.NewGridWrap(fyne.NewSize(160, 36), u.transferKind)
-	valueColumn := container.NewGridWrap(fyne.NewSize(160, 36), u.transferValue)
-	transferRow := container.NewBorder(nil, nil, kindColumn, valueColumn, u.transfer)
-	band := container.NewStack(canvas.NewRectangle(corHexadecimal("#173356")), container.NewPadded(transferRow))
-	bandTheme := container.NewThemeOverride(band, whiteTheme)
-	top := container.NewVBox(container.NewPadded(header), runRow, options, stateRow, bandTheme)
-	u.Content = container.NewBorder(top, nil, nil, nil, u.Scroll)
-	u.examples.OnChanged = func(name string) {
-		if u.selecting {
-			return
-		}
-		u.Engine.Pausar()
-		cfg, err := configuracaoExemplo(name, u.Engine.Config.Limit)
-		if err == nil {
-			err = u.Engine.Carregar(cfg)
-		}
-		if err != nil {
-			dialog.ShowError(err, w)
-		} else {
-			u.seenFault = ""
-		}
-		u.Atualizar()
-	}
-	u.selecting = true
-	u.examples.SetSelected("instrucoes-iniciais.hex")
-	u.selecting = false
+	u.bordaCabecalho = canvas.NewRectangle(color.Transparent)
+	u.bordaCabecalho.CornerRadius = 9
+	u.bordaCabecalho.StrokeColor = corHexadecimal(corBordaPainel)
+	faixas := container.NewVBox(u.faixaPrograma(), u.faixaExecucao(), u.faixaAcompanhamento())
+	top := container.NewPadded(container.NewStack(u.bordaCabecalho, faixas))
+	diagram := container.NewBorder(nil, u.controlesDiagrama(), nil, nil, u.Scroll)
+	u.Content = container.NewBorder(top, nil, nil, nil, diagram)
 	u.Atualizar()
 	return u, nil
 }
@@ -258,19 +176,34 @@ func (u *UI) Atualizar() {
 	arrivals := e.ContarSinaisRecebidos()
 	if e.Revision != u.lastStamp || arrivals != u.lastArrivals {
 		u.lastStamp, u.lastArrivals = e.Revision, arrivals
-		disabled := e.Playing || e.Concluido() || e.Fault != nil || e.LimitReached
-		for _, b := range []*widget.Button{u.play, u.one, u.phase} {
-			if disabled {
+		concluido := e.Concluido()
+		stopped := concluido || e.Fault != nil || e.LimitReached
+		importancia := widget.MediumImportance
+		if concluido {
+			importancia = widget.HighImportance
+		}
+		if u.reset.Importance != importancia {
+			u.reset.Importance = importancia
+			u.reset.Refresh()
+		}
+		for _, b := range []*widget.Button{u.one, u.phase} {
+			if e.Playing || stopped {
 				b.Disable()
 			} else {
 				b.Enable()
 			}
 		}
 		if e.Playing {
-			u.pause.Enable()
+			u.play.SetText("Pausar")
+			u.play.Enable()
 			u.examples.Disable()
 		} else {
-			u.pause.Disable()
+			u.play.SetText("Executar")
+			if stopped {
+				u.play.Disable()
+			} else {
+				u.play.Enable()
+			}
 			u.examples.Enable()
 		}
 		status := e.Situacao()
@@ -278,43 +211,25 @@ func (u *UI) Atualizar() {
 			status += " · " + e.Stage.String()
 		}
 		u.status.SetText(status)
-		u.counter.SetText(fmt.Sprintf("Passos: %d / %d", e.PassosVisiveis(), e.Config.Limit))
-		state := e.EstadoVisivel()
-		pc := state.PC
+		u.counter.SetText(fmt.Sprintf("Passos: %d / %d", e.PassosVisiveis(), limitePadraoPassos))
+		pc, instruction := e.State.PC, "—"
 		if e.Current != nil {
 			pc = e.Current.Result.PC
+			instruction = e.Current.Result.Instrucao.FormatarInstrucao()
+		} else if !e.State.Concluida {
+			word, _ := e.State.LerPalavra(pc)
+			if decoded, err := isa.Decodificar(word); err == nil {
+				instruction = decoded.FormatarInstrucao()
+			}
 		}
-		word, _ := state.LerPalavra(pc)
-		decoded, err := isa.Decodificar(word)
-		line := fmt.Sprintf("%s · PC 0x%08x", e.Config.Name, pc)
-		if e.Current != nil {
-			line += " · " + e.Current.Result.Instrucao.FormatarInstrucao()
-		} else if !state.Concluida && err == nil {
-			line += " · " + decoded.FormatarInstrucao()
-		}
-		u.instruction.SetText(line)
+		u.pc.SetText("PC " + visual.FormatarHexadecimal(pc))
+		u.instruction.SetText(instruction)
 		if e.Fault != nil && u.seenFault != e.Fault.Error() {
 			u.seenFault = e.Fault.Error()
 			dialog.ShowError(e.Fault, u.Window)
 		}
 	}
-	packet, ok := u.Engine.PacoteAtual()
-	key := ""
-	if ok {
-		key = packet.Route + packet.Value + packet.Detail
-	}
-	if key != u.lastTransfer || !ok {
-		u.lastTransfer = key
-		if ok {
-			u.transferKind.SetText(packet.Kind)
-			u.transfer.SetText(packet.From + " → " + packet.To + " · " + packet.Detail)
-			u.transferValue.SetText(packet.Value)
-		} else {
-			u.transferKind.SetText("TRANSFERÊNCIA")
-			u.transfer.SetText("Aguardando transferência de dados.")
-			u.transferValue.SetText("—")
-		}
-	}
+	u.atualizarTransferencia()
 	u.Board.Refresh()
 }
 
@@ -366,115 +281,14 @@ func (u *UI) abrirPrograma() {
 			return
 		}
 		defer reader.Close()
-		words, err := loader.LerHex(reader)
-		if err == nil {
-			cfg := u.Engine.Config
-			cfg.Name = reader.URI().Name()
-			cfg.Words = words
-			err = u.Engine.Carregar(cfg)
-		}
-		if err != nil {
+		if err := u.CarregarDoLeitor(reader.URI().Name(), reader); err != nil {
 			dialog.ShowError(err, u.Window)
-		} else {
-			u.seenFault = ""
-			u.selecting = true
-			u.examples.ClearSelected()
-			u.selecting = false
 		}
-		u.Atualizar()
 	}, u.Window)
+	d.SetTitleText("Adicionar programa .hex")
+	d.SetConfirmText("Adicionar")
 	d.SetFilter(storage.NewExtensionFileFilter([]string{".hex"}))
 	d.Resize(fyne.NewSize(900, 600))
-	d.Show()
-}
-
-func (u *UI) abrirConfiguracoes() {
-	u.Engine.Pausar()
-	u.Atualizar()
-	cfg := u.Engine.Config
-	input := widget.NewEntry()
-	input.SetText(cfg.Input)
-	period := widget.NewEntry()
-	period.SetText(strconv.FormatUint(uint64(cfg.Period), 10))
-	limit := widget.NewEntry()
-	limit.SetText(strconv.Itoa(cfg.Limit))
-	enabled := widget.NewCheck("Habilitar temporizador", nil)
-	enabled.SetChecked(cfg.Period > 0)
-	handler := append([]uint32(nil), cfg.Handler...)
-	handlerName := widget.NewLabel("Nenhum tratador selecionado")
-	if len(handler) > 0 {
-		handlerName.SetText(fmt.Sprintf("Tratador carregado: %d palavras", len(handler)))
-	}
-	choose := widget.NewButton("Selecionar tratador .hex", func() {
-		d := dialog.NewFileOpen(func(r fyne.URIReadCloser, err error) {
-			if err != nil {
-				dialog.ShowError(err, u.Window)
-				return
-			}
-			if r == nil {
-				return
-			}
-			defer r.Close()
-			h, err := loader.LerHex(r)
-			if err != nil {
-				dialog.ShowError(err, u.Window)
-				return
-			}
-			handler = h
-			handlerName.SetText(r.URI().Name())
-		}, u.Window)
-		d.SetFilter(storage.NewExtensionFileFilter([]string{".hex"}))
-		d.Show()
-	})
-	locked := u.Engine.Steps > 0
-	if locked {
-		input.Disable()
-		period.Disable()
-		enabled.Disable()
-		choose.Disable()
-	}
-	info := "Apenas ASCII. Período e tratador são opcionais e fornecidos juntos."
-	if locked {
-		info = "Entrada e temporizador bloqueados: reinicie para reconfigurar. O limite pode ser aumentado para continuar."
-	}
-	content := container.NewVBox(widget.NewLabel(info), widget.NewForm(widget.NewFormItem("Entrada inicial", input), widget.NewFormItem("Limite de passos", limit), widget.NewFormItem("Período do temporizador", period)), enabled, container.NewHBox(choose, handlerName), widget.NewLabel("Vetor 0x0007f000 · máximo de 1024 palavras · retorno por SW em 0x0009fc0c"))
-	var d *dialog.CustomDialog
-	apply := widget.NewButton("Aplicar", func() {
-		n, err := strconv.Atoi(strings.TrimSpace(limit.Text))
-		if err != nil || n < 1 || n > 1000000 {
-			dialog.ShowError(fmt.Errorf("limite: informe de 1 a 1000000"), u.Window)
-			return
-		}
-		if locked {
-			err = u.Engine.DefinirLimite(n)
-		} else {
-			candidate := cfg
-			candidate.Input = input.Text
-			candidate.Limit = n
-			candidate.Period = 0
-			candidate.Handler = nil
-			if enabled.Checked {
-				v, parseErr := strconv.ParseUint(strings.TrimSpace(period.Text), 10, 32)
-				if parseErr != nil || v == 0 {
-					dialog.ShowError(fmt.Errorf("período deve ser positivo"), u.Window)
-					return
-				}
-				candidate.Period = uint32(v)
-				candidate.Handler = handler
-			}
-			err = u.Engine.Carregar(candidate)
-		}
-		if err != nil {
-			dialog.ShowError(err, u.Window)
-			return
-		}
-		u.seenFault = ""
-		u.Atualizar()
-		d.Hide()
-	})
-	apply.Importance = widget.HighImportance
-	d = dialog.NewCustom("Configurações de execução", "Cancelar", container.NewVBox(content, apply), u.Window)
-	d.Resize(fyne.NewSize(860, 500))
 	d.Show()
 }
 
@@ -555,10 +369,21 @@ func (u *UI) CarregarDoLeitor(name string, r io.Reader) error {
 	if err = u.Engine.Carregar(cfg); err != nil {
 		return err
 	}
+	nome := cfg.Name
+	extensao := filepath.Ext(nome)
+	base := strings.TrimSuffix(nome, extensao)
+	for numero := 2; slices.Contains(u.examples.Options, nome); numero++ {
+		if existente, ok := u.programasLocais[nome]; ok && slices.Equal(existente.Words, words) {
+			break
+		}
+		nome = fmt.Sprintf("%s (%d)%s", base, numero, extensao)
+	}
+	if _, existe := u.programasLocais[nome]; !existe {
+		u.examples.SetOptions(append(u.examples.Options, nome))
+	}
+	u.programasLocais[nome] = u.Engine.Config
 	u.seenFault = ""
-	u.selecting = true
-	u.examples.ClearSelected()
-	u.selecting = false
+	u.mostrarPrograma(nome)
 	u.Atualizar()
 	return nil
 }

@@ -7,11 +7,12 @@ import (
 	"strconv"
 	"strings"
 
+	"simriscv/internal/visual"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
-	"simriscv/internal/visual"
 )
 
 const (
@@ -19,7 +20,7 @@ const (
 	boardHeight    = 1450
 	boardMinHeight = 725
 	boardMinWidth  = boardMinHeight * float32(boardWidth) / boardHeight
-	wireWidth      = 3.2
+	wireWidth      = 4
 	packetWidth    = 248
 	packetHeight   = 92
 )
@@ -28,7 +29,7 @@ type placed struct {
 	object                    fyne.CanvasObject
 	bounds                    boardBox
 	field, text               string
-	textInk                   color.NRGBA
+	textInk, fill, stroke     color.NRGBA
 	font, radius, strokeWidth float32
 }
 
@@ -36,6 +37,7 @@ type placedLine struct {
 	object   *canvas.Line
 	from, to visual.Point
 	width    float32
+	ink      color.NRGBA
 }
 
 type joint struct {
@@ -53,10 +55,12 @@ type Board struct {
 	Zoom    float32
 	Decimal bool
 	OnPan   func(fyne.Delta)
+	rotas   []boardRoute
+	escuro  bool
 }
 
 func NovoQuadro(e *visual.Engine) *Board {
-	b := &Board{Engine: e, Zoom: 1}
+	b := &Board{Engine: e, Zoom: 1, rotas: rotasQuadro(layoutPadraoQuadro())}
 	b.ExtendBaseWidget(b)
 	return b
 }
@@ -78,7 +82,7 @@ func (b *Board) CreateRenderer() fyne.WidgetRenderer {
 		stamp:  math.MaxUint64,
 	}
 	layout := layoutPadraoQuadro()
-	routes := rotasQuadro(layout)
+	routes := b.rotas
 	r.desenharFundo()
 	r.desenharRotas(routes)
 	r.desenharComponentes(layout)
@@ -124,6 +128,7 @@ type boardRenderer struct {
 	scale, offX, offY                     float32
 	stamp                                 uint64
 	decimal                               bool
+	escuro                                bool
 	step, arrivals                        int
 	stage                                 visual.Stage
 	fields                                map[string]string
@@ -142,9 +147,10 @@ func (r *boardRenderer) adicionar(p placed) {
 }
 
 func (r *boardRenderer) adicionarLinha(from, to visual.Point, stroke string, width float32) *canvas.Line {
-	line := canvas.NewLine(corHexadecimal(stroke))
+	ink := corHexadecimal(stroke)
+	line := canvas.NewLine(ink)
 	r.objects = append(r.objects, line)
-	r.lines = append(r.lines, placedLine{line, from, to, width})
+	r.lines = append(r.lines, placedLine{line, from, to, width, ink})
 	return line
 }
 
@@ -263,6 +269,11 @@ func (r *boardRenderer) Refresh() {
 	if e == nil {
 		return
 	}
+	if r.escuro != r.board.escuro {
+		r.escuro = r.board.escuro
+		r.atualizarPaleta()
+		r.force = true
+	}
 	arrivals := e.ContarSinaisRecebidos()
 	if r.force || e.Revision != r.stamp || r.board.Decimal != r.decimal || arrivals != r.arrivals {
 		fields := e.Campos(r.board.Decimal)
@@ -272,9 +283,9 @@ func (r *boardRenderer) Refresh() {
 		for i := 0; i < 6; i++ {
 			if b := r.rects[fmt.Sprintf("rambg%d", i)]; b != nil {
 				a, _ := strconv.ParseUint(fields[fmt.Sprintf("ramaddr%d", i)], 16, 32)
-				b.FillColor = color.White
+				b.FillColor = r.board.corTemaQuadro(corHexadecimal("white"))
 				if uint32(a) == state.PC && !state.Concluida {
-					b.FillColor = corHexadecimal("#e9f1ff")
+					b.FillColor = r.board.corTemaQuadro(corHexadecimal("#e9f1ff"))
 				}
 				b.Refresh()
 			}
@@ -308,13 +319,13 @@ func (r *boardRenderer) Refresh() {
 			active = conjuntoDeChaves("timer", "context", "pc", "control")
 		}
 		for id, n := range r.nodes {
-			n.StrokeColor = corHexadecimal("#65778e")
+			n.StrokeColor = r.board.corTemaQuadro(corHexadecimal("#65778e"))
 			n.StrokeWidth = 2.4 * r.scale
-			n.FillColor = color.White
+			n.FillColor = r.board.corTemaQuadro(corHexadecimal("white"))
 			if active[id] {
-				n.StrokeColor = corHexadecimal("#2563eb")
+				n.StrokeColor = r.board.corTemaQuadro(corHexadecimal("#2563eb"))
 				n.StrokeWidth = 3.2 * r.scale
-				n.FillColor = corHexadecimal("#fbfdff")
+				n.FillColor = r.board.corTemaQuadro(corHexadecimal("#fbfdff"))
 			}
 			n.Refresh()
 		}
@@ -350,16 +361,17 @@ func (r *boardRenderer) Refresh() {
 		}
 		for id, lines := range r.links {
 			kind := r.routes[id].Kind
-			var c color.Color = corHexadecimal(corLinha(kind))
+			c := corHexadecimal(corLinha(kind))
 			width := float32(wireWidth)
 			if active[id] {
 				c = corRota(kind)
-				width = 5
+				width = 5.5
 			}
 			if routeKey == id {
 				c = corRota(kind)
-				width = 6.5
+				width = 7
 			}
+			c = r.board.corTemaQuadro(c)
 			for _, l := range lines {
 				l.StrokeColor = c
 				l.StrokeWidth = width * r.scale
@@ -411,6 +423,29 @@ func (r *boardRenderer) Refresh() {
 	r.packet.Refresh()
 	canvas.Refresh(r.board)
 }
+func (r *boardRenderer) atualizarPaleta() {
+	cor := r.board.corTemaQuadro
+	for _, p := range r.placed {
+		switch o := p.object.(type) {
+		case *canvas.Rectangle:
+			o.FillColor, o.StrokeColor = cor(p.fill), cor(p.stroke)
+			o.Refresh()
+		case *canvas.Circle:
+			o.FillColor, o.StrokeColor = cor(p.fill), cor(p.stroke)
+			o.Refresh()
+		case *canvas.Text:
+			if p.field == "" {
+				o.Color = cor(p.textInk)
+				o.Refresh()
+			}
+		}
+	}
+	for _, linha := range r.lines {
+		linha.object.StrokeColor = cor(linha.ink)
+		linha.object.Refresh()
+	}
+}
+
 func (r *boardRenderer) atualizarCampos(e *visual.Engine, fields map[string]string) {
 	if r.step != e.Steps || r.stage != e.Stage {
 		r.changedFields = nil
@@ -437,6 +472,7 @@ func (r *boardRenderer) atualizarCampos(e *visual.Engine, fields map[string]stri
 		if r.changedFields[p.field] {
 			ink = corHexadecimal("#924000")
 		}
+		ink = r.board.corTemaQuadro(ink)
 		if t.Text != value || t.Color != ink {
 			t.Text, t.Color = value, ink
 			t.Refresh()
@@ -444,9 +480,9 @@ func (r *boardRenderer) atualizarCampos(e *visual.Engine, fields map[string]stri
 	}
 	for i := 0; i < 32; i++ {
 		b := r.rects[fmt.Sprintf("regbg%d", i)]
-		b.FillColor = color.White
+		b.FillColor = r.board.corTemaQuadro(corHexadecimal("white"))
 		if r.changedFields[fmt.Sprintf("r%d", i)] {
-			b.FillColor = corHexadecimal("#fff0cd")
+			b.FillColor = r.board.corTemaQuadro(corHexadecimal("#fff0cd"))
 		}
 		b.Refresh()
 	}
@@ -481,17 +517,17 @@ func aplicarOpacidade(c color.Color, a float64) color.NRGBA {
 func corLinha(kind string) string {
 	switch kind {
 	case wireInterrupt:
-		return "#9b6d50"
+		return "#935130"
 	case wireData:
-		return "#705a88"
+		return "#65497f"
 	case wireControl:
-		return "#38796e"
+		return "#1c5c4d"
 	default:
-		return "#526a85"
+		return "#455f89"
 	}
 }
 
-func corRota(kind string) color.Color {
+func corRota(kind string) color.NRGBA {
 	switch kind {
 	case wireInterrupt:
 		return corHexadecimal("#c2410c")

@@ -32,23 +32,25 @@ Para compilar a CLI, use `go build -o simriscv ./cmd/simriscv` no macOS ou `go b
 
 | Controle | O que faz |
 |---|---|
-| **Exemplo** / **Abrir .hex** | Carrega um programa embutido ou um arquivo local. A interface inicia com `instrucoes-iniciais.hex`. |
-| **Executar** | Executa as instruções em sequência até você clicar em **Pausar**, o programa terminar, ocorrer um erro ou o simulador atingir o limite de passos. |
-| **Pausar** | Interrompe o avanço da animação no ponto atual para inspeção. |
-| **Passo** | Executa uma única instrução e pausa automaticamente antes da próxima. Se a animação já estiver pausada no meio de uma instrução, conclui a instrução atual. |
-| **Avançar etapa** | Avança manualmente uma etapa do fluxo didático da instrução, como busca ou decodificação. |
-| **Reiniciar** | Restaura o estado inicial do programa com a configuração atual. |
+| **Seletor de programa** / **Adicionar .hex** | O seletor carrega um programa da lista. Use **Adicionar .hex** para importar um arquivo, adicioná-lo à lista da sessão e selecioná-lo. A interface inicia com **Instruções iniciais**. |
+| **Modo claro** / **Modo escuro** | Alterna o tema da interface pelo botão ao lado do título. |
+| **Executar** / **Pausar** | Alterna entre a execução contínua e a pausa no ponto atual. A execução também para no fim do programa, em caso de erro ou ao atingir o limite de passos. |
+| **Uma instrução** | Executa uma instrução e pausa antes da próxima. Se a execução estiver pausada dentro de uma instrução, conclui a atual. |
+| **Uma etapa** | Anima uma etapa e pausa com a última transferência visível. Com a animação desativada, mostra o resultado da etapa imediatamente. |
+| **Reiniciar** | Restaura o estado inicial do programa com a configuração atual. O botão fica azul quando a execução termina. |
 | **Animar dados** / **Velocidade** | Controla a animação dos sinais e ajusta a velocidade entre 0,25× e 4×. |
-| **Valores em decimal com sinal** | Alterna a exibição dos valores do quadro entre hexadecimal e decimal com sinal. |
-| **Configurações** | Ajusta o limite de passos. Para alterar a entrada ASCII ou configurar o temporizador, faça o ajuste antes de executar ou após reiniciar. |
+| **Decimal** | Alterna a exibição dos valores dos registradores entre hexadecimal e decimal com sinal. |
+| **Configurações** | Reúne o limite de passos em **Execução**, o texto inicial em **Entrada (E/S)** e o intervalo e o tratador em **Temporizador**. A entrada e o temporizador ficam disponíveis antes de executar ou após reiniciar. |
 | **Memória** | Pausa a execução e exibe até 16 palavras consecutivas a partir de um endereço hexadecimal alinhado. A inspeção preserva a fila de entrada. |
 | **Saídas e histórico** | Mostra o texto da VRAM, a saída de E/S, o histórico dos últimos 500 passos e o contexto salvo da última interrupção. |
 
 O quadro destaca o caminho de dados pelo PC, pela ULA, pelos registradores, pela memória e pelo barramento. A legenda identifica as linhas de endereço, dados, controle e interrupção. As conexões dos registradores com a ULA e o comparador seguem trajetos retos.
 
-Com **Animar dados** ativado, os campos dos blocos se atualizam conforme os sinais chegam. As mudanças ficam destacadas em âmbar até o fim da etapa. A faixa **TRANSFERÊNCIA** mostra a origem, o destino e o valor do sinal em trânsito. Use o zoom, **Ajustar à janela** ou arraste o quadro para acompanhar conexões fora da área visível.
+Com **Animar dados** ativado, os campos dos blocos se atualizam conforme os sinais chegam. As mudanças ficam destacadas em âmbar até o fim da etapa. O painel de acompanhamento mostra a etapa, a instrução e o PC na primeira linha. A linha de transferência mostra origem, destino e valor, com um marcador da mesma cor da seta ativa. **Decimal**, **Zoom** e **Ajustar à janela** ficam na borda inferior do diagrama. Você também pode arrastar o quadro.
 
 As etapas de busca, decodificação, execução, memória/E/S, gravação e atualização do PC são uma visualização didática. Memória/E/S aparece em `LW` e `SW`, e a etapa de interrupção aparece ao entrar ou retornar do tratador. A máquina executa uma instrução por vez.
+
+Em **Passos**, o número à esquerda conta as instruções executadas. A referência à direita permanece em **100**, que é o limite padrão. O limite efetivo pode ser ajustado em **Configurações**.
 
 ## Organização e funcionamento
 
@@ -110,7 +112,7 @@ go run ./cmd/simriscv -programa programs/teste-todas-instrucoes.hex
 
 Resultado esperado: **49 passos**, **PC=0x000000d4**, `x30=6`, `x31=0`, `x24=0` e `x0=0`. MIN coloca -8 (`0xfffffff8`) em x22, SW grava esse valor em RAM[0x400] e LW o recupera em x23. RAM[0x404] recebe 6. Os dados ficam fora dos 212 bytes de código.
 
-`x30` conta os seis pares de desvios verificados e `x31` deve permanecer zero. Compare também os demais resultados com os comentários do arquivo. Na interface desktop, selecione `teste-todas-instrucoes.hex` no menu **Exemplo**.
+`x30` conta os seis pares de desvios verificados e `x31` deve permanecer zero. Compare também os demais resultados com os comentários do arquivo. Na interface desktop, selecione **Todas as instruções** no seletor de programa.
 
 ## Barramento e mapa de memória
 
@@ -154,7 +156,7 @@ go run ./cmd/simriscv -programa programs/vram-es.hex -entrada A -video-a-cada 10
 
 O exemplo termina em 13 passos, com PC `0x34`. Mostra "OK" na VRAM e `[E/S] A`. Resultados: `x1=0x80000`, `x2=x3=0x4b4f`, `x4=0x9fc00`, `x5=3`, `x6=0x41` e `x7=2`.
 
-No desktop, selecione `vram-es.hex`. O exemplo já carrega `A` na fila de entrada.
+No desktop, selecione **VRAM e E/S**. O exemplo já carrega `A` na fila de entrada.
 
 O programa lê o estado, mas não aguarda entrada em um laço: tenta ler um caractere uma vez. Se nenhuma entrada for fornecida, retorna zero e a saída é apresentada como espaço. Para exercitar as 28 instruções, use também `teste-todas-instrucoes.hex`.
 

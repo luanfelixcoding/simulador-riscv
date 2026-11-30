@@ -168,18 +168,20 @@ func (r *boardRenderer) desenharComponentes(l boardLayout) {
 }
 
 func (r *boardRenderer) desenharLegendaLinhas() {
+	estilo := boardTextStyle{font: 21, height: 30, TextStyle: fyne.TextStyle{Bold: true}}
 	for _, item := range []struct {
 		x, y        float64
 		kind, label string
 	}{
-		{1293, 1190, wireAddress, "Endereço"},
-		{1433, 1190, wireData, "Dados"},
-		{1293, 1223, wireControl, "Controle"},
-		{1433, 1223, wireInterrupt, "Interrupção"},
+		{1283, 1190, wireAddress, "Endereço"},
+		{1421, 1190, wireData, "Dados"},
+		{1283, 1229, wireControl, "Controle"},
+		{1421, 1229, wireInterrupt, "Interrupção"},
 	} {
 		stroke := corLinha(item.kind)
-		r.adicionarLinha(visual.Point{X: item.x, Y: item.y}, visual.Point{X: item.x + 24, Y: item.y}, stroke, wireWidth)
-		r.adicionarTexto(boardBox{x: float32(item.x + 33), y: float32(item.y - 12), w: 110}, "", item.label, mutedText)
+		r.adicionarLinha(visual.Point{X: item.x, Y: item.y}, visual.Point{X: item.x + 25, Y: item.y}, stroke, wireWidth)
+		estilo.color = stroke
+		r.adicionarTexto(boardBox{x: float32(item.x + 32), y: float32(item.y - 14), w: 142}, "", item.label, estilo)
 	}
 }
 
@@ -228,11 +230,12 @@ func (r *boardRenderer) adicionarComponente(b boardBox, id, title string, style 
 }
 
 func (r *boardRenderer) adicionarRetangulo(b boardBox, fill, stroke string, radius, width float32) *canvas.Rectangle {
-	o := canvas.NewRectangle(corHexadecimal(fill))
-	o.StrokeColor = corHexadecimal(stroke)
+	fundo, borda := corHexadecimal(fill), corHexadecimal(stroke)
+	o := canvas.NewRectangle(fundo)
+	o.StrokeColor = borda
 	o.StrokeWidth = width
 	o.CornerRadius = radius
-	r.adicionar(placed{object: o, bounds: b, radius: radius, strokeWidth: width})
+	r.adicionar(placed{object: o, bounds: b, radius: radius, strokeWidth: width, fill: fundo, stroke: borda})
 	return o
 }
 
@@ -252,11 +255,12 @@ func (r *boardRenderer) desenharPortas(routes []boardRoute) {
 			if end.junction || drawn[end.Point] {
 				continue
 			}
-			circle := canvas.NewCircle(corHexadecimal("white"))
-			circle.StrokeColor = corHexadecimal("#8296ae")
+			fundo, borda := corHexadecimal("white"), corHexadecimal("#8296ae")
+			circle := canvas.NewCircle(fundo)
+			circle.StrokeColor = borda
 			circle.StrokeWidth = 2
 			b := boardBox{float32(end.X) - 4, float32(end.Y) - 4, 8, 8}
-			r.adicionar(placed{object: circle, bounds: b, strokeWidth: 2})
+			r.adicionar(placed{object: circle, bounds: b, strokeWidth: 2, fill: fundo, stroke: borda})
 			drawn[end.Point] = true
 		}
 	}

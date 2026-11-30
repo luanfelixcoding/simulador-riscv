@@ -90,6 +90,7 @@ type Engine struct {
 	History                   []string
 	output                    string
 	visualSpeed               float64
+	pausarAoFimDaEtapa        bool
 }
 
 func NovoMotor(cfg Config) (*Engine, error) {
@@ -137,6 +138,7 @@ func (e *Engine) Carregar(cfg Config) error {
 	e.Progress = 0
 	e.Playing = false
 	e.Single = false
+	e.pausarAoFimDaEtapa = false
 	e.Steps = 0
 	e.Fault = nil
 	e.LimitReached = false
@@ -161,6 +163,7 @@ func (e *Engine) Iniciar(single bool) {
 		return
 	}
 	e.Single = single
+	e.pausarAoFimDaEtapa = false
 	e.Playing = true
 	e.visualSpeed = e.Speed
 	if e.Current == nil {
@@ -172,9 +175,12 @@ func (e *Engine) Pausar() { e.Playing = false; e.Revision++ }
 func (e *Engine) DefinirAnimacao(v bool) {
 	e.Animated = v
 	if !v && e.Current != nil {
-		e.concluirInstrucao()
-		if e.Single {
+		if e.pausarAoFimDaEtapa {
+			e.Progress = 1
 			e.Playing = false
+			e.pausarAoFimDaEtapa = false
+		} else {
+			e.concluirInstrucao()
 		}
 	}
 	e.Revision++
@@ -284,15 +290,20 @@ func (e *Engine) avancar() {
 }
 func (e *Engine) AvancarEtapa() {
 	e.Playing = false
-	if e.Fault != nil || e.Concluido() {
+	if e.Fault != nil || e.Concluido() || e.LimitReached {
 		return
 	}
-	if e.Current == nil {
-		e.iniciarInstrucao()
-	} else {
+	if e.Current != nil && e.Progress >= 1 {
 		e.avancar()
 	}
-	if e.Current != nil {
+	if e.Current == nil && !e.iniciarInstrucao() {
+		return
+	}
+	e.Single = false
+	e.pausarAoFimDaEtapa = e.Animated
+	e.Playing = e.Animated
+	e.visualSpeed = e.Speed
+	if !e.Animated {
 		e.Progress = 1
 	}
 	e.Revision++
@@ -314,6 +325,13 @@ func (e *Engine) AtualizarTempo(elapsed time.Duration) {
 	duration := math.Max(1, float64(len(e.Rotas()))) * 1.45 / e.visualSpeed
 	e.Progress += dt / duration
 	if e.Progress >= 1 {
+		if e.pausarAoFimDaEtapa {
+			e.Progress = 1
+			e.Playing = false
+			e.pausarAoFimDaEtapa = false
+			e.Revision++
+			return
+		}
 		remainder := (e.Progress - 1) * duration
 		e.avancar()
 		if e.Current != nil && e.Playing {
@@ -403,7 +421,7 @@ func (e *Engine) Situacao() string {
 		return "Limite atingido: aumente o limite para continuar"
 	}
 	if e.Playing {
-		return "Animando"
+		return "Executando"
 	}
 	if e.Current != nil {
 		return "Pausado"

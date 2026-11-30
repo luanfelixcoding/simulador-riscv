@@ -14,7 +14,7 @@ const (
 	PortaEstado  uint32 = 0x9fc08
 )
 
-// VRAM: um byte por caractere, palavras little-endian via LW/SW.
+// Um byte por caractere, palavras little-endian via LW/SW.
 type VRAM struct{ dados [TamanhoVRAM]byte }
 
 func (v *VRAM) LerPalavra(e uint32) (uint32, error) {

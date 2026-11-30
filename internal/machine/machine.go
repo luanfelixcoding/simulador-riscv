@@ -2,7 +2,7 @@
 package maquina
 
 import (
-	"errors" // Criação e manipulação de erros simples
+	"errors"
 	"fmt"
 
 	decodificador "simriscv/internal/isa"
@@ -23,6 +23,14 @@ type ResultadoPasso struct {
 	ProximoPC uint32
 	Palavra   uint32
 	Operacao  decodificador.Operacao
+
+	// Metadados para visualização UI
+	Instrucao          decodificador.Instrucao
+	Valor              uint32
+	EscreveRegistrador bool
+	EnderecoEfetivo    uint32
+	DesvioTomado       bool
+	PCSemInterrupcao   uint32
 }
 
 // As palavras de máquina são colocadas a partir do endereço zero da RAM
@@ -54,7 +62,7 @@ func Nova(palavras []uint32) (*Maquina, error) {
 }
 
 // Retorna o contador de programa (Program Counter) atual da máquina
-func (maquina *Maquina) PC() uint32 { return maquina.pc }
+func (maquina *Maquina) ContadorPrograma() uint32 { return maquina.pc }
 
 // Verifica se a execução da máquina foi finalizada (quando o PC atinge o fim do programa carregado)
 func (maquina *Maquina) Concluida() bool {
@@ -92,13 +100,14 @@ func (maquina *Maquina) Passo() (ResultadoPasso, error) {
 		return ResultadoPasso{}, fmt.Errorf("PC=0x%08x: %w", pc, erro)
 	}
 
-	// Calcula em uma cópia: erros não deixam escritas parciais nos registradores.
+	// Erros não deixam escritas parciais nos registradores.
 	regs := maquina.registradores
 	a, b := regs[instrucao.Fonte1], regs[instrucao.Fonte2]
 	imm := uint32(instrucao.ImediatoI)
 	proximoPC := pc + 4
 	var valor uint32
 	escreverRegistrador := true
+	desvioTomado := false
 	switch instrucao.Operacao {
 	case decodificador.ADD:
 		valor = a + b
@@ -158,6 +167,7 @@ func (maquina *Maquina) Passo() (ResultadoPasso, error) {
 		if tomar {
 			proximoPC = pc + uint32(instrucao.ImediatoB)
 		}
+		desvioTomado = tomar
 	case decodificador.LW:
 		valor, erro = maquina.LerPalavra(a + imm)
 		if erro != nil {
@@ -186,9 +196,19 @@ func (maquina *Maquina) Passo() (ResultadoPasso, error) {
 	maquina.registradores = regs
 	maquina.pc = proximoPC
 	maquina.iniciada = true
+	pcSemInterrupcao := proximoPC
 	maquina.atualizarInterrupcao()
 	proximoPC = maquina.pc
-	return ResultadoPasso{PC: pc, ProximoPC: proximoPC, Palavra: palavra, Operacao: instrucao.Operacao}, nil
+	var enderecoEfetivo uint32
+	if instrucao.Operacao == decodificador.LW {
+		enderecoEfetivo = a + uint32(instrucao.ImediatoI)
+	}
+	if instrucao.Operacao == decodificador.SW {
+		enderecoEfetivo = a + uint32(instrucao.ImediatoS)
+	}
+	return ResultadoPasso{PC: pc, ProximoPC: proximoPC, Palavra: palavra, Operacao: instrucao.Operacao,
+		Instrucao: instrucao, Valor: valor, EscreveRegistrador: escreverRegistrador && instrucao.Destino != 0,
+		EnderecoEfetivo: enderecoEfetivo, DesvioTomado: desvioTomado, PCSemInterrupcao: pcSemInterrupcao}, nil
 }
 
 func bit(condicao bool) uint32 {

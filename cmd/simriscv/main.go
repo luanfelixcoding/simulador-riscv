@@ -73,7 +73,7 @@ func executarPrograma(saida io.Writer, computador *maquina.Maquina, maximoPassos
 	}
 	for executados := 0; executados < maximoPassos; executados++ {
 		if computador.Concluida() {
-			fmt.Fprintf(saida, "PC=0x%08x\nFim da execução após %d passo(s)\n", computador.PC(), executados)
+			fmt.Fprintf(saida, "PC=0x%08x\nFim da execução após %d passo(s)\n", computador.ContadorPrograma(), executados)
 			return nil
 		}
 		estavaInterrompido := computador.EmInterrupcao()
@@ -83,10 +83,10 @@ func executarPrograma(saida io.Writer, computador *maquina.Maquina, maximoPassos
 		}
 		fmt.Fprintf(saida, "Passo %d: PC=0x%08x palavra=0x%08x %s próximo PC=0x%08x\n", executados+1, resultado.PC, resultado.Palavra, resultado.Operacao, resultado.ProximoPC)
 		if !estavaInterrompido && computador.EmInterrupcao() {
-			fmt.Fprintf(saida, "[Interrupção] entrada em 0x%08x\n", computador.PC())
+			fmt.Fprintf(saida, "[Interrupção] entrada em 0x%08x\n", computador.ContadorPrograma())
 		}
 		if estavaInterrompido && !computador.EmInterrupcao() {
-			fmt.Fprintf(saida, "[Interrupção] retorno para 0x%08x\n", computador.PC())
+			fmt.Fprintf(saida, "[Interrupção] retorno para 0x%08x\n", computador.ContadorPrograma())
 		}
 		exibirRegistradores(saida, computador.Registradores())
 		if texto := computador.ConsumirSaida(); texto != "" {
@@ -97,7 +97,7 @@ func executarPrograma(saida io.Writer, computador *maquina.Maquina, maximoPassos
 		}
 	}
 	if computador.Concluida() {
-		fmt.Fprintf(saida, "PC=0x%08x\nFim da execução após %d passo(s)\n", computador.PC(), maximoPassos)
+		fmt.Fprintf(saida, "PC=0x%08x\nFim da execução após %d passo(s)\n", computador.ContadorPrograma(), maximoPassos)
 		return nil
 	}
 	return fmt.Errorf("limite de %d passos atingido", maximoPassos)

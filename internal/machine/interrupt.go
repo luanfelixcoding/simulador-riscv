@@ -2,7 +2,6 @@ package maquina
 
 import "fmt"
 
-// Convenções locais: tratador nos últimos 4 KiB da RAM e retorno via MMIO.
 const (
 	VetorInterrupcao uint32 = 0x7f000
 	PortaRetorno     uint32 = 0x9fc0c
@@ -16,8 +15,6 @@ type controladorInterrupcao struct {
 	atendidas              uint64
 }
 
-// ConfigurarTemporizador deve ser chamada antes da primeira instrução concluída.
-// O temporizador não conta instruções do tratador e não permite aninhamento.
 func (m *Maquina) ConfigurarTemporizador(periodo uint32, palavras []uint32) error {
 	if m.iniciada {
 		return fmt.Errorf("temporizador só pode ser configurado antes da execução")
@@ -28,7 +25,6 @@ func (m *Maquina) ConfigurarTemporizador(periodo uint32, palavras []uint32) erro
 	if m.bytesPrograma > VetorInterrupcao {
 		return fmt.Errorf("programa sobrepõe região do tratador")
 	}
-	// Validação completa precede qualquer escrita. Todos os endereços são RAM alinhada.
 	for indice, palavra := range palavras {
 		if erro := m.EscreverPalavra(VetorInterrupcao+uint32(indice)*4, palavra); erro != nil {
 			return erro

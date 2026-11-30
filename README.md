@@ -1,17 +1,71 @@
 # Simulador RISC-V em Golang
 
-Projeto para matéria de `Organização de Computadores`.
+Simulador didático desenvolvido para a disciplina de Organização de Computadores. Executa 27 instruções de um subconjunto do RV32I e a instrução personalizada `MIN`, totalizando 28. A mesma máquina pode ser usada pela interface desktop ou pelo terminal.
+
+## Como executar
+
+Execute os comandos na raiz do repositório, com **Go 1.22 ou posterior**.
+
+### Interface desktop
+
+A interface usa Fyne e precisa de um compilador C com CGO habilitado. No Windows, siga a configuração do compilador com MSYS2 no [guia oficial do Fyne](https://docs.fyne.io/started/quick/).
+
+```sh
+go run .
+```
+
+Para compilar, use `go build -o ./bin/simriscv-desktop .` no macOS ou `go build -o ./bin/simriscv-desktop.exe .` no Windows. Os programas de exemplo já vêm embutidos no executável desktop.
+
+### Terminal
+
+```sh
+go run ./cmd/simriscv
+go run ./cmd/simriscv -programa programs/instrucoes-completas.hex
+go run ./cmd/simriscv -help
+```
+
+O programa padrão é `programs/instrucoes-iniciais.hex`. Use `-max-passos N` para limitar a execução (padrão de 100), `-video-a-cada N` para definir o intervalo positivo de exibição da VRAM (padrão de 10) e `-entrada TEXTO` para preparar a fila de entrada ASCII. A CLI dispensa as dependências gráficas.
+
+Para compilar a CLI, use `go build -o simriscv ./cmd/simriscv` no macOS ou `go build -o simriscv.exe ./cmd/simriscv` no Windows.
+
+## Como usar a interface
+
+| Controle | O que faz |
+|---|---|
+| **Exemplo** / **Abrir .hex** | Carrega um programa embutido ou um arquivo local. A interface inicia com `instrucoes-iniciais.hex`. |
+| **Executar** | Executa as instruções em sequência até você clicar em **Pausar**, o programa terminar, ocorrer um erro ou o simulador atingir o limite de passos. |
+| **Pausar** | Interrompe o avanço da animação no ponto atual para inspeção. |
+| **Passo** | Executa uma única instrução e pausa automaticamente antes da próxima. Se a animação já estiver pausada no meio de uma instrução, conclui a instrução atual. |
+| **Avançar etapa** | Avança manualmente uma etapa do fluxo didático da instrução, como busca ou decodificação. |
+| **Reiniciar** | Restaura o estado inicial do programa com a configuração atual. |
+| **Animar dados** / **Velocidade** | Controla a animação dos sinais e ajusta a velocidade entre 0,25× e 4×. |
+| **Valores em decimal com sinal** | Alterna a exibição dos valores do quadro entre hexadecimal e decimal com sinal. |
+| **Configurações** | Ajusta o limite de passos. Para alterar a entrada ASCII ou configurar o temporizador, faça o ajuste antes de executar ou após reiniciar. |
+| **Memória** | Pausa a execução e exibe até 16 palavras consecutivas a partir de um endereço hexadecimal alinhado. A inspeção preserva a fila de entrada. |
+| **Saídas e histórico** | Mostra o texto da VRAM, a saída de E/S, o histórico dos últimos 500 passos e o contexto salvo da última interrupção. |
+
+O quadro destaca o caminho de dados pelo PC, pela ULA, pelos registradores, pela memória e pelo barramento. A legenda identifica as linhas de endereço, dados, controle e interrupção. As conexões dos registradores com a ULA e o comparador seguem trajetos retos.
+
+Com **Animar dados** ativado, os campos dos blocos se atualizam conforme os sinais chegam. As mudanças ficam destacadas em âmbar até o fim da etapa. A faixa **TRANSFERÊNCIA** mostra a origem, o destino e o valor do sinal em trânsito. Use o zoom, **Ajustar à janela** ou arraste o quadro para acompanhar conexões fora da área visível.
+
+As etapas de busca, decodificação, execução, memória/E/S, gravação e atualização do PC são uma visualização didática. Memória/E/S aparece em `LW` e `SW`, e a etapa de interrupção aparece ao entrar ou retornar do tratador. A máquina executa uma instrução por vez.
 
 ## Organização e funcionamento
 
-- `cmd/simriscv` contém a entrada do programa
-- `internal/loader` lê o arquivo hexadecimal
-- `internal/isa` extrai os campos e decodifica a instrução
-- `internal/machine` implementa CPU, RAM, barramento, VRAM e periféricos de E/S programada
+- `main.go` abre a interface desktop.
+- `cmd/simriscv` contém a entrada da CLI.
+- `internal/ui` implementa a janela, os controles e o diagrama do simulador.
+- `internal/ui/board_layout.go` define as posições e o conteúdo dos blocos do quadro.
+- `internal/ui/board_routes.go` define as conexões por porta de origem, porta ou junção de destino e pontos de dobra. As curvas são calculadas a partir desses pontos, e os conectores acompanham a posição dos blocos.
+- `internal/visual` transforma o estado da máquina em etapas, sinais e animações. O motor visual usa `Iniciar`, `Pausar` e `AvancarEtapa` para controlar a execução e `EstadoVisivel` para expor os valores conforme a chegada dos sinais.
+- `internal/loader` lê o arquivo hexadecimal.
+- `internal/isa` extrai os campos e decodifica a instrução.
+- `internal/machine` implementa CPU, RAM, barramento, VRAM e periféricos de E/S programada.
+- `programs` contém os exemplos em hexadecimal.
 
 O arquivo aceita uma palavra de oito dígitos hexadecimais por linha, prefixo `0x` opcional, linhas vazias e comentários com `#`. As palavras são gravadas em little-endian na RAM de 512 KiB.
 
-`Passo()` executa uma instrução. O PC avança quatro bytes, exceto nos desvios tomados. A execução termina quando o PC chega exatamente ao fim do programa carregado. Um PC fora desse trecho produz erro na próxima busca. `x0` permanece zero. Erros de instrução ou acesso são reportados sem avançar o PC. Leituras da porta de entrada consomem um caractere, o barramento registra a última transferência concluída.
+`Maquina.Passo()` executa uma instrução e `Maquina.ContadorPrograma()` retorna o PC. Na execução normal, o PC avança quatro bytes. Desvios tomados e transições do temporizador podem alterar esse endereço. A execução termina quando o PC chega exatamente ao fim do programa carregado. Um PC fora do trecho em execução produz erro na próxima busca. `x0` permanece zero. Erros de instrução ou acesso são reportados sem avançar o PC. A leitura da porta de entrada consome um caractere quando há dados na fila. O barramento registra a última transferência concluída.
 
 ## Instruções disponíveis
 
@@ -25,7 +79,7 @@ O simulador implementa **28 instruções**: as 27 obrigatórias para todos os gr
 
 `LW` e `SW` acessam palavras de 32 bits e exigem endereços alinhados em quatro bytes. Desvios tomados também exigem destinos alinhados em quatro bytes. Overflow aritmético mantém os 32 bits inferiores. Instruções fora desse conjunto são rejeitadas.
 
-### MIN - instrução especial do grupo 6
+### MIN - instrução especial
 
 `MIN rd, rs1, rs2` grava em rd o menor dos dois valores, interpretados como inteiros de 32 bits **com sinal**. Por exemplo, entre 15 e -3, o resultado é -3. Escritas em x0 são descartadas.
 
@@ -42,7 +96,7 @@ go run ./cmd/simriscv -programa programs/instrucoes-completas.hex
 
 O exemplo inicial resulta em x1=5, x2=3 e x3=8, em três passos. O arquivo `instrucoes-completas.hex` demonstra um laço de soma (1+2+3+4+5), armazenamento e leitura de 15 na memória e MIN entre 15 e -3. Ao final, `x3=x4=15` e `x5=x6=0xfffffffd (-3)`, em 22 passos.
 
-Barramento, VRAM e E/S programada estão implementados. A interrupção básica por temporizador também está implementada. Teclado interativo, cache e pipeline continuam como extras não implementados.
+O exemplo `memoria.hex` demonstra `LW` e `SW` com deslocamento negativo. Em quatro passos, grava `-7` em RAM[0x100] e recupera esse valor em `x3`.
 
 ## Programa de teste de todas as instruções
 
@@ -56,7 +110,7 @@ go run ./cmd/simriscv -programa programs/teste-todas-instrucoes.hex
 
 Resultado esperado: **49 passos**, **PC=0x000000d4**, `x30=6`, `x31=0`, `x24=0` e `x0=0`. MIN coloca -8 (`0xfffffff8`) em x22, SW grava esse valor em RAM[0x400] e LW o recupera em x23. RAM[0x404] recebe 6. Os dados ficam fora dos 212 bytes de código.
 
-`x30` conta os seis pares de desvios verificados e `x31` deve permanecer zero. Esses contadores não validam sozinhos todas as operações: compare também os demais resultados com os comentários do arquivo. Há testes automatizados Go de decodificação/execução das 28 operações, barramento, memória, E/S, CLI e interrupções, o teste do arquivo também confere os 32 registradores finais e a cobertura dinâmica das instruções.
+`x30` conta os seis pares de desvios verificados e `x31` deve permanecer zero. Compare também os demais resultados com os comentários do arquivo. Na interface desktop, selecione `teste-todas-instrucoes.hex` no menu **Exemplo**.
 
 ## Barramento e mapa de memória
 
@@ -75,7 +129,7 @@ Os acessos LW/SW exigem alinhamento de quatro bytes. Endereços reservados, port
 
 SW escreve quatro bytes em little-endian na VRAM e LW pode lê-los de volta. Cada byte representa um caractere. Por exemplo, `0x00004b4f` grava os bytes `4f 4b 00 00`, formando "OK".
 
-O terminal apresenta a VRAM a cada `-video-a-cada N` instruções (padrão: 10) e ao sair da execução, inclusive por erro ou limite de passos. Conteúdo vazio não é impresso. Zeros finais são omitidos da exibição, zeros internos e controles não exibíveis viram espaços. São preservados ASCII imprimível, tabulação e quebra de linha. Não há tela gráfica.
+No desktop, consulte **Saídas e histórico → VRAM ASCII**. No terminal, a VRAM é exibida a cada `-video-a-cada N` instruções (padrão de 10) e ao sair da execução, inclusive por erro ou limite de passos, quando houver conteúdo. A visualização preserva ASCII imprimível, tabulações e quebras de linha, omite zeros finais e substitui zeros internos e outros caracteres de controle por espaços.
 
 ## E/S programada
 
@@ -90,7 +144,7 @@ Os endereços específicos e bits de estado são convenções do simulador dentr
 
 O estado é 3 quando há entrada e 2 quando a fila está vazia. A saída está sempre pronta neste modelo. Consulte o estado para distinguir ausência de entrada de um caractere de valor zero. A saída é consumida e exibida com o prefixo `[E/S]` após cada instrução.
 
-A opção `-entrada` fornece texto ASCII antes da execução. Não há captura de teclado durante a execução. A interrupção básica é gerada pelo temporizador descrito abaixo. Letras acentuadas são rejeitadas nessa opção.
+A fila inicial recebe texto ASCII por **Configurações** no desktop ou pela opção `-entrada` no terminal. A entrada é preparada antes de executar o programa. No desktop, a saída acumulada fica em **Saídas e histórico → Saída E/S**.
 
 ### Exemplo de VRAM e E/S
 
@@ -99,6 +153,8 @@ go run ./cmd/simriscv -programa programs/vram-es.hex -entrada A -video-a-cada 10
 ```
 
 O exemplo termina em 13 passos, com PC `0x34`. Mostra "OK" na VRAM e `[E/S] A`. Resultados: `x1=0x80000`, `x2=x3=0x4b4f`, `x4=0x9fc00`, `x5=3`, `x6=0x41` e `x7=2`.
+
+No desktop, selecione `vram-es.hex`. O exemplo já carrega `A` na fila de entrada.
 
 O programa lê o estado, mas não aguarda entrada em um laço: tenta ler um caractere uma vez. Se nenhuma entrada for fornecida, retorna zero e a saída é apresentada como espaço. Para exercitar as 28 instruções, use também `teste-todas-instrucoes.hex`.
 
@@ -114,16 +170,14 @@ Resultado: **43 passos**, PC final **0x84**, x3=3 e VRAM `MIN=3`. A conversão A
 
 ## Interrupção básica por temporizador
 
-O PDF pede aceitação de interrupções, mas não fixa o protocolo. A convenção técnica deste simulador usa:
+No desktop, selecione **Temporizador · mínimo da lista** para carregar o exemplo pronto ou habilite o temporizador em **Configurações**, com um período positivo e um tratador `.hex`. O simulador usa o seguinte protocolo de interrupção por E/S mapeada em memória.
 
-- `-interromper-a-cada N` e `-tratador ARQUIVO.hex`, fornecidos juntos. Sem essas opções, a interrupção permanece desativada.
+- Na CLI, forneça `-interromper-a-cada N` e `-tratador ARQUIVO.hex` juntos para habilitar a interrupção.
 - Rotina na RAM a partir de **0x7f000**, no máximo 1024 palavras (4 KiB). O programa principal não pode sobrepor essa área quando o temporizador está habilitado. Configuração permitida apenas antes da primeira instrução concluída.
 - Após N instruções principais concluídas, o controlador ligado ao barramento salva o PC da próxima instrução e os 32 registradores em estado interno e desvia para o tratador. Não há interrupção depois do término do programa.
 - O tratador usa as mesmas instruções e o mesmo barramento. O temporizador fica suspenso durante seu atendimento, não há aninhamento.
 - **SW em 0x9fc0c**, com qualquer valor, solicita retorno: ao concluir essa instrução, PC e registradores são restaurados. Leituras nessa porta e escritas fora do atendimento geram erro. As alterações na RAM/VRAM e os efeitos de E/S do tratador permanecem.
 - Sair do trecho carregado do tratador sem retornar gera erro na próxima busca. Um tratador em laço é limitado por `-max-passos`, que conta instruções principais e do tratador. A cadência de vídeo também conta ambos.
-
-Este é um protocolo local via MMIO, não implementa CSRs, MRET ou o modo privilegiado RISC-V. Os detalhes podem ser ajustados se o professor trouxer outro contrato.
 
 O exemplo `programs/tratador-temporizador.hex` incrementa RAM[0x200] e retorna, usando seis instruções:
 
@@ -131,7 +185,7 @@ O exemplo `programs/tratador-temporizador.hex` incrementa RAM[0x200] e retorna, 
 go run ./cmd/simriscv -programa programs/minimo-lista.hex -interromper-a-cada 8 -tratador programs/tratador-temporizador.hex
 ```
 
-Resultado: **73 passos** (43 principais + 30 do tratador), **cinco interrupções**, RAM[0x200]=5, PC final 0x84 e a mesma saída `MIN=3`. A CLI mostra mensagens de entrada e retorno, nos passos de entrada/retorno, o próximo PC mostrado já inclui a transição. Os testes comparam o banco final e o contexto restaurado com a execução sem interrupções.
+Resultado: **73 passos** (43 principais e 30 do tratador), **cinco interrupções**, `RAM[0x200]=5`, PC final `0x84` e a mesma saída `MIN=3`. A CLI mostra mensagens de entrada e retorno. No desktop, consulte o histórico para localizar essas transições e a aba **Contexto salvo** para ver os registradores e o PC salvos.
 
 ## Verificações automatizadas
 
@@ -140,30 +194,16 @@ go test -count=1 ./...
 go vet ./...
 ```
 
-Os comandos servem para macOS e PowerShell. Foram executados no macOS com Go 1.27.2 em 17/11/2026. A execução/validação no Windows, o relatório e o ensaio ficaram fora desta sessão por solicitação da dupla. O [checklist](planejamento.md) registra o estado atual. A suíte cobre as operações, casos-limite, os programas reais, o mapa, as portas, vídeo por intervalo/término e interrupções repetidas com restauração do contexto.
+Esses comandos verificam a compilação e a análise estática após a instalação das dependências gráficas. Para validar o comportamento do simulador, execute os exemplos e compare os resultados com os valores esperados acima.
 
-## Executar
-
-É necessário Go 1.22 ou posterior. Os comandos abaixo devem ser executados **na raiz deste repositório**.
-
-macOS, no Terminal:
+Para verificar a CLI e o núcleo sem as dependências gráficas, use os comandos abaixo.
 
 ```sh
-go version
-go run ./cmd/simriscv -programa programs/instrucoes-iniciais.hex
+go test ./cmd/... ./internal/isa ./internal/loader ./internal/machine ./internal/visual ./programs
+go vet ./cmd/... ./internal/isa ./internal/loader ./internal/machine ./internal/visual ./programs
 ```
-
-Windows, no PowerShell:
-
-```powershell
-go version
-go run ./cmd/simriscv -programa programs/instrucoes-iniciais.hex
-```
-
-Também é possível usar `go run ./cmd/simriscv`, pois o arquivo acima é o padrão. `-max-passos N` limita o número de instruções, o valor padrão é 100. `-video-a-cada N` define o intervalo de exibição da VRAM e deve ser positivo. `-entrada TEXTO` prepara a fila de entrada ASCII. `go run ./cmd/simriscv -help` mostra as opções.
-
-Para compilar, use `go build -o simriscv ./cmd/simriscv` no macOS ou `go build -o simriscv.exe ./cmd/simriscv` no Windows.
 
 ## Feito por 👥
+
 - [Luan](https://github.com/luanfelixcoding)
 - [Felipe](https://github.com/Mafra013)

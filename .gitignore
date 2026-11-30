@@ -9,3 +9,5 @@ coverage.out
 coverage.html
 *.md
 *.pdf
+*.mod
+*.sum

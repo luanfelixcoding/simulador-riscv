@@ -1,0 +1,7 @@
+# Exemplo individual: MIN
+# MIN usa opcode customizado 0x0b.
+# Linhas APOIO preparam o estado. Linhas ALVO demonstram MIN.
+# Resultado esperado: x3=-4 (0xfffffffc)
+ffc00093 # PC=0x00 | APOIO: ADDI x1, x0, -4
+00300113 # PC=0x04 | APOIO: ADDI x2, x0, 3
+0020818b # PC=0x08 | ALVO: MIN x3, x1, x2

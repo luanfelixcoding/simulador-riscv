@@ -1,0 +1,7 @@
+# Exemplo individual: SUB
+# Compare o valor de x3 antes e depois da operacao. SLTU/SRL usam valores sem sinal; SLT/SRA usam sinal.
+# Linhas APOIO preparam o estado. Linhas ALVO demonstram SUB.
+# Resultado esperado: x3=2 (0x00000002)
+00500093 # PC=0x00 | APOIO: ADDI x1, x0, 5
+00300113 # PC=0x04 | APOIO: ADDI x2, x0, 3
+402081b3 # PC=0x08 | ALVO: SUB x3, x1, x2

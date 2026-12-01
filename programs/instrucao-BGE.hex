@@ -1,0 +1,13 @@
+# Exemplo individual: BGE
+# Primeiro desvio tomado; segundo nao tomado. BLTU/BGEU comparam sem sinal: -1 representa 4294967295.
+# Linhas APOIO preparam o estado. Linhas ALVO demonstram BGE.
+# Resultado esperado: x3=1 (0x00000001), x4=2 (0x00000002), x5=3 (0x00000003)
+00300093 # PC=0x00 | APOIO: ADDI x1, x0, 3
+ffe00113 # PC=0x04 | APOIO: ADDI x2, x0, -2
+0020d463 # PC=0x08 | ALVO: BGE x1, x2, +8 (TOMADO: PC 0x08 -> 0x10)
+06300193 # PC=0x0c | NAO EXECUTADA: ADDI x3, x0, 99
+00100193 # PC=0x10 | APOIO: ADDI x3, x0, 1
+ffd00093 # PC=0x14 | APOIO: ADDI x1, x0, -3 muda a condicao
+0020d463 # PC=0x18 | ALVO: BGE x1, x2, +8 (NAO TOMADO: PC 0x18 -> 0x1c)
+00200213 # PC=0x1c | APOIO: ADDI x4, x0, 2 confirma que nao saltou
+00300293 # PC=0x20 | APOIO: ADDI x5, x0, 3 marca o fim

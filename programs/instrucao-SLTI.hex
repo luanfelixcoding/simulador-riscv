@@ -1,0 +1,6 @@
+# Exemplo individual: SLTI
+# O segundo operando esta codificado na propria instrucao (imediato).
+# Linhas APOIO preparam o estado. Linhas ALVO demonstram SLTI.
+# Resultado esperado: x3=1 (0x00000001)
+fff00093 # PC=0x00 | APOIO: ADDI x1, x0, -1
+0010a193 # PC=0x04 | ALVO: SLTI x3, x1, 1

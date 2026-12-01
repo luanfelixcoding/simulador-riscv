@@ -1,0 +1,6 @@
+# Exemplo individual: SLTIU
+# O segundo operando esta codificado na propria instrucao (imediato).
+# Linhas APOIO preparam o estado. Linhas ALVO demonstram SLTIU.
+# Resultado esperado: x3=0 (0x00000000)
+fff00093 # PC=0x00 | APOIO: ADDI x1, x0, -1
+0010b193 # PC=0x04 | ALVO: SLTIU x3, x1, 1

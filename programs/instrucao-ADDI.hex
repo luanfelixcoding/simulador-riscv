@@ -1,0 +1,6 @@
+# Exemplo individual: ADDI
+# O segundo operando esta codificado na propria instrucao (imediato).
+# Linhas APOIO preparam o estado. Linhas ALVO demonstram ADDI.
+# Resultado esperado: x3=3 (0x00000003)
+00500093 # PC=0x00 | APOIO: ADDI x1, x0, 5
+ffe08193 # PC=0x04 | ALVO: ADDI x3, x1, -2

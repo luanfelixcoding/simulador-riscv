@@ -1,0 +1,6 @@
+# Exemplo individual: ANDI
+# O segundo operando esta codificado na propria instrucao (imediato).
+# Linhas APOIO preparam o estado. Linhas ALVO demonstram ANDI.
+# Resultado esperado: x3=8 (0x00000008)
+00c00093 # PC=0x00 | APOIO: ADDI x1, x0, 12
+00a0f193 # PC=0x04 | ALVO: ANDI x3, x1, 10

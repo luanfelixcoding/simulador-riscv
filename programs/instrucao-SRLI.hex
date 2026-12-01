@@ -1,0 +1,6 @@
+# Exemplo individual: SRLI
+# O segundo operando esta codificado na propria instrucao (imediato).
+# Linhas APOIO preparam o estado. Linhas ALVO demonstram SRLI.
+# Resultado esperado: x3=1073741822 (0x3ffffffe)
+ff800093 # PC=0x00 | APOIO: ADDI x1, x0, -8
+0020d193 # PC=0x04 | ALVO: SRLI x3, x1, 2

@@ -1,0 +1,6 @@
+# Exemplo individual: SRAI
+# O segundo operando esta codificado na propria instrucao (imediato).
+# Linhas APOIO preparam o estado. Linhas ALVO demonstram SRAI.
+# Resultado esperado: x3=-2 (0xfffffffe)
+ff800093 # PC=0x00 | APOIO: ADDI x1, x0, -8
+4020d193 # PC=0x04 | ALVO: SRAI x3, x1, 2

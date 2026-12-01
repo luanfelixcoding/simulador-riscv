@@ -1,0 +1,6 @@
+# Exemplo individual: XORI
+# O segundo operando esta codificado na propria instrucao (imediato).
+# Linhas APOIO preparam o estado. Linhas ALVO demonstram XORI.
+# Resultado esperado: x3=6 (0x00000006)
+00c00093 # PC=0x00 | APOIO: ADDI x1, x0, 12
+00a0c193 # PC=0x04 | ALVO: XORI x3, x1, 10

@@ -1,0 +1,9 @@
+# Exemplo individual: LW
+# Le o valor 42 de RAM[0x100] e coloca em x3.
+# Linhas APOIO preparam o estado. Linhas ALVO demonstram LW.
+# Resultado esperado: x3=42 (0x0000002a)
+# RAM[0x00000100] = 42
+10000093 # PC=0x00 | APOIO: ADDI x1, x0, 256 (endereco de dados)
+02a00113 # PC=0x04 | APOIO: ADDI x2, x0, 42 (valor)
+0020a023 # PC=0x08 | APOIO: SW x2, 0(x1) prepara a RAM
+0000a183 # PC=0x0c | ALVO: LW x3, 0(x1)

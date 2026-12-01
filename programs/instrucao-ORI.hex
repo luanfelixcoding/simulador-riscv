@@ -1,0 +1,6 @@
+# Exemplo individual: ORI
+# O segundo operando esta codificado na propria instrucao (imediato).
+# Linhas APOIO preparam o estado. Linhas ALVO demonstram ORI.
+# Resultado esperado: x3=14 (0x0000000e)
+00c00093 # PC=0x00 | APOIO: ADDI x1, x0, 12
+00a0e193 # PC=0x04 | ALVO: ORI x3, x1, 10

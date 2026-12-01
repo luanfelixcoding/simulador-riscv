@@ -1,0 +1,8 @@
+# Exemplo individual: SW
+# Grava 42 na RAM, fora da area do programa. Consulte Memoria no endereco 0x100.
+# Linhas APOIO preparam o estado. Linhas ALVO demonstram SW.
+# Resultado esperado: x1=256 (0x00000100), x2=42 (0x0000002a)
+# RAM[0x00000100] = 42
+10000093 # PC=0x00 | APOIO: ADDI x1, x0, 256 (endereco de dados)
+02a00113 # PC=0x04 | APOIO: ADDI x2, x0, 42 (valor)
+0020a023 # PC=0x08 | ALVO: SW x2, 0(x1)

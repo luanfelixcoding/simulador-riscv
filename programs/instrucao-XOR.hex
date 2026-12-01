@@ -1,0 +1,7 @@
+# Exemplo individual: XOR
+# Compare o valor de x3 antes e depois da operacao. SLTU/SRL usam valores sem sinal; SLT/SRA usam sinal.
+# Linhas APOIO preparam o estado. Linhas ALVO demonstram XOR.
+# Resultado esperado: x3=6 (0x00000006)
+00c00093 # PC=0x00 | APOIO: ADDI x1, x0, 12
+00a00113 # PC=0x04 | APOIO: ADDI x2, x0, 10
+0020c1b3 # PC=0x08 | ALVO: XOR x3, x1, x2
